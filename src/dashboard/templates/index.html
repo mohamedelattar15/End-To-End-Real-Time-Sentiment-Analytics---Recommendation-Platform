@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amazon Sentiment Live Tracker</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="background-glow"></div>
+    
+    <div class="container">
+        <header>
+            <h1>Amazon <span class="highlight">Sentiment</span> Tracker <span class="badge">Live</span></h1>
+            <p>Analyse de sentiment en temps réel par PySpark & IA</p>
+        </header>
+
+        <!-- Barre d'onglets -->
+        <div class="tabs-nav glass">
+            <button class="tab-btn active" onclick="openTab('monitor')">📡 Live Monitor</button>
+            <button class="tab-btn" onclick="openTab('insights')">💡 Smart Insights</button>
+        </div>
+
+        <!-- Onglet 1 : Monitoring -->
+        <div id="monitor" class="tab-content active">
+            <div class="stats-grid">
+                <div class="card glass">
+                    <h3>Total Avis</h3>
+                    <div class="value" id="total-reviews">0</div>
+                </div>
+                <div class="card glass">
+                    <h3>Score Moyen</h3>
+                    <div class="value" id="avg-score">0.0</div>
+                </div>
+                <div class="card glass">
+                    <h3>Sentiment Dominant</h3>
+                    <div class="value highlight" id="top-sentiment">-</div>
+                </div>
+            </div>
+
+            <div class="main-content">
+                <div class="chart-container glass">
+                    <h3>Répartition des Sentiments</h3>
+                    <canvas id="sentimentChart"></canvas>
+                </div>
+
+                <div class="feed-container glass">
+                    <h3>Derniers Avis Analysés</h3>
+                    <div id="reviews-feed" class="feed">
+                        <p style="color: grey; text-align: center; margin-top: 2rem;">Attente de données de Spark...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Onglet 2 : Recommandations -->
+        <div id="insights" class="tab-content">
+            <div class="recommendation-grid main-content">
+                <div class="card glass">
+                    <h3 style="color: #10b981;">🏆 Top 10 Recommandés</h3>
+                    <p style="font-size: 0.8rem; color: grey;">Produits avec le plus haut taux de satisfaction IA</p>
+                    <div id="top-recommended-list" class="rec-list">
+                        <!-- Rempli par JS -->
+                    </div>
+                </div>
+                <div class="card glass">
+                    <h3 style="color: #ef4444;">⚠️ Alertes Qualité (Flops)</h3>
+                    <p style="font-size: 0.8rem; color: grey;">Produits avec un fort taux de mécontentement</p>
+                    <div id="top-alerts-list" class="rec-list">
+                        <!-- Rempli par JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let chart;
+
+        // Fonction pour changer d'onglet
+        function openTab(tabId) {
+            // Cacher tous les contenus
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            // Désactiver tous les boutons
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            
+            // Afficher l'onglet sélectionné
+            document.getElementById(tabId).classList.add('active');
+            // Activer le bouton correspondant
+            event.currentTarget.classList.add('active');
+        }
+
+        // Initialisation du graphique
+        const ctx = document.getElementById('sentimentChart').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Négatif', 'Neutre', 'Positif'],
+                datasets: [{
+                    data: [0, 0, 0],
+                    backgroundColor: ['#ef4444', '#f59e0b', '#10b981'],
+                    borderWidth: 0,
+                    hoverOffset: 10
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: '#ffffff', font: { family: 'Inter' } } }
+                }
+            }
+        });
+
+        async function updateDashboard() {
+            try {
+                const response = await fetch('/api/data');
+                const data = await response.json();
+                console.log("📡 Données reçues du Dashboard:", data);
+
+                if (data.status === "success") {
+                    document.getElementById('total-reviews').innerText = data.total;
+                    document.getElementById('avg-score').innerText = data.avg_score;
+                    
+                    const s = data.sentiments;
+                    if (data.total > 0) {
+                        const top = Object.keys(s).reduce((a, b) => s[a] > s[b] ? a : b);
+                        document.getElementById('top-sentiment').innerText = top;
+                        
+                        chart.data.datasets[0].data = [s.Negative, s.Neutral, s.Positive];
+                        chart.update();
+
+                        const feed = document.getElementById('reviews-feed');
+                        feed.innerHTML = '';
+                        data.latest_reviews.forEach(review => {
+                            const div = document.createElement('div');
+                            div.className = `review-item ${review.Sentiment.toLowerCase()}`;
+                            div.innerHTML = `
+                                <div class="review-header">
+                                    <span class="sentiment-tag">${review.Sentiment}</span>
+                                    <span class="score">⭐ ${review.Score}/5</span>
+                                </div>
+                                <p>${review.Text.substring(0, 120)}...</p>
+                            `;
+                            feed.appendChild(div);
+                        });
+                    }
+                }
+            } catch (error) {
+                console.error("Erreur mise à jour Dashboard:", error);
+            }
+        }
+
+        async function updateRecommendations() {
+            try {
+                const response = await fetch('/api/recommendations');
+                const data = await response.json();
+
+                if (data.status === "success") {
+                    const topList = document.getElementById('top-recommended-list');
+                    const alertList = document.getElementById('top-alerts-list');
+                    
+                    topList.innerHTML = '';
+                    alertList.innerHTML = '';
+
+                    // Top Recommandés
+                    data.top_recommended.forEach(item => {
+                        const row = document.createElement('div');
+                        row.className = 'rec-item';
+                        row.innerHTML = `
+                            <span class="prod-id">${item._id}</span>
+                            <span class="rate pos">${item.satisfaction_rate}% 😊</span>
+                        `;
+                        topList.appendChild(row);
+                    });
+
+                    // Top Alertes
+                    data.top_alerts.forEach(item => {
+                        const row = document.createElement('div');
+                        row.className = 'rec-item';
+                        row.innerHTML = `
+                            <span class="prod-id">${item._id}</span>
+                            <span class="rate neg">${item.disappointment_rate}% 😡</span>
+                        `;
+                        alertList.appendChild(row);
+                    });
+                }
+            } catch (error) {
+                console.error("Erreur recommandations:", error);
+            }
+        }
+
+        // Pollings
+        setInterval(updateDashboard, 3000);
+        setInterval(updateRecommendations, 5000); // Moins fréquent car plus lourd
+        
+        updateDashboard();
+        updateRecommendations();
+    </script>
+</body>
+</html>

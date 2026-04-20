@@ -1,0 +1,6 @@
+pyspark
+kafka-python
+pymongo
+flask
+flask-socketio
+pandas

@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+env/
+venv/
+
+# Docker & Data
+docker/airflow/logs/
+docker/airflow/plugins/
+data/checkpoint/
+reports/*.html
+reports/*.txt
+
+# IDE
+.vscode/
+.idea/
